@@ -1,0 +1,22 @@
+---
+name: candidature
+description: traite les candidatures une par une avec ma validation.
+---
+
+1. Prends le prochain dossier de inbox/ au statut a_rediger dans data/suivi.csv, par priorite croissante (1 = plus forte chance ; les lignes sans priorite passent après), ou le dossier donné en argument.
+2. Vérifie l'historique, avant toute rédaction : lance python scripts/check_history.py <email du recruteur> <domaines> et écris le résultat dans <dossier>/historique.json. <domaines> : tous les domaines de la ligne « Domaines : » de recruiter.md, séparés par des virgules (ex. acme-aero.com,acme-group.com) ; ajoute le domaine de l'email du recruteur s'il manque (le script l'ajoute aussi de lui-même, sauf les messageries comme gmail.com). Si recruiter.md n'a pas de ligne « Domaines : », déduis-les de l'email et du site, cherche le domaine du groupe s'il est différent, et ajoute la ligne à recruiter.md. La détection des refus est faite par mots-clés : lis toujours le texte des réponses avant de décider, et vérifie qu'une réponse venant du domaine concerne bien le même site.
+   - Si l'entreprise (même site) m'a refusée, ou si la personne a demandé à ne plus être contactée : mets le statut refus sur la ligne de ce dossier (et sur les autres lignes de la même entreprise, même site), ne rédige rien, dis-moi pourquoi en citant la réponse, et passe au dossier suivant.
+   - Si la personne m'a déjà répondu sans refuser : ne rédige rien, montre-moi sa réponse et demande-moi quoi faire.
+   - Si j'ai déjà écrit à cette personne sans réponse : c'est une relance. Mets nb_relances = nombre d'emails déjà envoyés - 1 et date = date du dernier envoi. Si le délai n'est pas atteint (14 jours après le premier email, puis 21, puis 30 entre chaque relance), mets le statut envoye (ou relance si nb_relances > 0), ne rédige rien, donne-moi la date de la prochaine relance et passe au dossier suivant. Sinon, délègue au subagent redacteur en lui précisant que c'est une relance : il relit tous mes emails précédents (historique.json), rédige un NOUVEL email séparé (jamais dans le même fil : nouvel objet, sans « Re: ») avec une stratégie différente de tous les précédents, en tenant compte des analyses dans reports/, et l'explique dans meta.md.
+   - Sinon : candidature normale, passe à l'étape 3.
+3. Si brouillon.md n'existe pas, délègue au subagent redacteur.
+4. Montre-moi meta.md puis brouillon.md en entier, sans le modifier.
+5. Si je fais des remarques, corrige et remontre, jusqu'à ce que j'écrive BROUILLON.
+6. Quand j'écris BROUILLON (avec éventuellement 'objet N') : écris final.json avec l'email exact validé, l'objet choisi (sinon l'objet recommandé), le destinataire, cv_lang et demo_url (l'URL de la démo choisie). Dans le corps, écris simplement l'URL de la démo en clair : « démo en ligne : <url> » (URL exacte de memory/demos.md ; send.py refuse sinon). Pas de signature dans le corps. Puis lance python scripts/send.py <dossier> : il crée un brouillon Gmail (rien n'est envoyé), y ajoute le CV et ma signature Gmail, et met le statut brouillon_gmail.
+   Ensuite dis-moi : "Brouillon créé dans Gmail : ouvre-le, vérifie, puis écris ACCEPTED pour l'envoyer".
+7. Quand j'écris ACCEPTED pour ce dossier : lance python scripts/send_draft.py <dossier>. Il envoie le brouillon Gmail existant tel quel avec users.drafts.send (id dans draft.json ; s'il a changé, il le retrouve par destinataire et objet), sans modifier son contenu, puisque j'ai pu le retoucher dans Gmail. Il écrit sent.json et met le statut envoye (ou relance avec nb_relances si historique.json montre des emails précédents) avec la date du jour. Montre-moi la ligne de data/suivi.csv modifiée.
+   Si le script refuse, dis-moi pourquoi et ne contourne jamais le refus.
+8. Après l'envoi : ajoute à memory/regles_apprises.md, avec mes mots, chaque remarque faite sur ce brouillon qui vaut pour les prochains emails ; chaque nouvelle règle doit être écrite avec son pourquoi ; enregistre l'email final dans memory/emails_acceptes/<entreprise>.md ; montre-moi les règles ajoutées.
+9. Passe au dossier suivant jusqu'à ce que je dise stop.
+
+Ne lance jamais send.py sans mon BROUILLON pour ce dossier précis. Ne lance jamais send_draft.py sans mon ACCEPTED pour ce dossier précis : c'est le seul moment où un email part. Ne contacte jamais une entreprise (même site) qui m'a refusée, ni une personne qui a demandé à ne plus être contactée. Une même personne ne reçoit un nouvel email que sous forme de relance, après le délai.

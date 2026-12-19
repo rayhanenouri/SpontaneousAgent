@@ -1,0 +1,36 @@
+# --- Secrets -----------------------------------------------------------------
+credentials.json
+token.json
+client_secret*.json
+.env
+.env.*
+!.env.example
+
+# --- Personal data (never published) -----------------------------------------
+# Anchored with a leading "/" so that templates/data/, templates/memory/... stay tracked.
+/inbox/
+/data/
+/reports/
+/CV/
+/memory/
+/prompts/
+/seeds.md
+*.pdf
+
+# --- Local Claude Code state -------------------------------------------------
+.claude/settings.local.json
+scratchpad/
+
+# --- Python / tooling ----------------------------------------------------------
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Misc --------------------------------------------------------------------
+node_modules/
+.DS_Store

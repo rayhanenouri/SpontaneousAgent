@@ -1,0 +1,4 @@
+dossier,nom,entreprise,pays,email,source_email,statut,date,nb_relances,priorite
+jane_example_acme,Jane Example,Acme Robotics,France,jane.example@acme-robotics.example,apollo_people_match,a_rediger,2026-01-05,0,1
+john_sample_example_energy,John Sample,Example Energy AI,Allemagne,john.sample@example-energy.example,apollo_people_match,envoye,2026-01-02,0,
+kim_demo_other,Kim Demo,Other Corp,Belgique,kim.demo@other-corp.example,gmail_envoyes,refus,2025-12-10,0,

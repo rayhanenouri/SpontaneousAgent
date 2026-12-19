@@ -1,0 +1,45 @@
+[project]
+name = "spontaneous-agent"
+version = "0.1.0"
+description = "Human-in-the-loop agent system for spontaneous internship applications (Claude Code + Gmail + Apollo)."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "google-api-python-client",
+    "google-auth-oauthlib",
+    "google-auth-httplib2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8", "pre-commit>=3"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["scripts", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # bugbear
+    "UP",  # pyupgrade
+    "SIM", # simplify
+    "N",   # pep8-naming
+    "A",   # builtins shadowing
+    "RUF", # ruff-specific
+]
+# French typography (’ « » and non-breaking spaces) is intentional in user-facing messages.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["check_history", "config", "fetch_replies", "gmail_auth", "send", "send_draft"]
+known-local-folder = ["conftest", "fake_gmail"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts", "tests"]
+addopts = "-ra --strict-markers"

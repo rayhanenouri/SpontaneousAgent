@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "allow": [
+      "Read", "Write", "Edit", "WebSearch", "WebFetch",
+      "Bash(python scripts/fetch_replies.py)",
+      "Bash(python scripts/check_history.py *)",
+      "mcp__apollo__apollo_mixed_people_api_search",
+      "mcp__apollo__apollo_usage_stats_credit_usage_stats",
+      "mcp__apollo__apollo_users_api_profile"
+    ],
+    "ask": [
+      "Bash(python scripts/send.py *)",
+      "Bash(python scripts/send_draft.py *)",
+      "mcp__apollo__apollo_people_match"
+    ],
+    "deny": [
+      "mcp__apollo__apollo_mixed_companies_search",
+      "mcp__apollo__apollo_people_bulk_match",
+      "mcp__apollo__apollo_organizations_bulk_enrich",
+      "mcp__apollo__apollo_agent_bulk_enrich",
+      "mcp__apollo__apollo_agent_find_prospects",
+      "mcp__apollo__apollo_contacts_create",
+      "mcp__apollo__apollo_contacts_bulk_create",
+      "mcp__apollo__apollo_contacts_update",
+      "mcp__apollo__apollo_duplicate_contacts_merge",
+      "mcp__apollo__apollo_sequences_create",
+      "mcp__apollo__apollo_sequences_update",
+      "mcp__apollo__apollo_emailer_campaigns_add_contact_ids",
+      "mcp__apollo__apollo_emailer_campaigns_approve",
+      "mcp__apollo__apollo_emailer_campaigns_update_step_content",
+      "mcp__apollo__apollo_emailer_messages_create",
+      "mcp__apollo__apollo_emailer_messages_bulk_create",
+      "mcp__apollo__apollo_emailer_messages_update",
+      "mcp__apollo__apollo_emailer_messages_send_now",
+      "mcp__apollo__apollo_agent_connect_mailbox",
+      "mcp__apollo__apollo_website_visitor_domain_tracker_send_install_email",
+      "mcp__apollo__apollo_email_account_purchase_create",
+      "mcp__apollo__apollo_autonomous_agents_run_now",
+      "mcp__apollo__apollo_agent_workflow_automation"
+    ]
+  }
+}
