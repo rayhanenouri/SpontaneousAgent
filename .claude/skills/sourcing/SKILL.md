@@ -93,4 +93,4 @@ Le pays ne sert qu'à départager deux recruteurs aux chances égales. Ordre de 
 
 Pour chaque recruteur, écris en une ligne pourquoi il a de fortes chances (ex. « Campus recruiter dans une scale-up IA industrielle de 200 personnes qui a 6 offres ML ouvertes et accueille des stagiaires étrangers »).
 
-Montre-moi ce classement avant de dépenser le moindre crédit (rang, nom, poste, entreprise, pays, email déjà connu ou non, pourquoi), annonce le coût maximal et attends mon accord. Applique ensuite le traitement commun dans l'ordre du classement, en révélant les emails dans cet ordre, jusqu'à N contacts ajoutés ou remis à a_rediger. Les personnes ignorées (refus, a déjà répondu) ne comptent pas : continue avec la suivante. 
+Montre-moi ce classement avant de dépenser le moindre crédit (rang, nom, poste, entreprise, pays, email déjà connu ou non, pourquoi), annonce le coût maximal et attends mon accord. Applique ensuite le traitement commun dans l'ordre du classement, en révélant les emails dans cet ordre, jusqu'à N contacts ajoutés ou remis à a_rediger. Les personnes ignorées (refus, a déjà répondu) ne comptent pas : continue avec la suivante.
