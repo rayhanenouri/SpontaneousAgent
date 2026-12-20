@@ -68,8 +68,12 @@ Safety does not rely on the model behaving well. It is enforced in four independ
 1. **Claude Code permission rules** ([`.claude/settings.json`](.claude/settings.json))
    - `allow`: read-only operations only (history check, reply fetch, free Apollo search).
    - `ask`: `send.py`, `send_draft.py` and the paid `apollo_people_match`: the human approves each call.
-   - `deny`: 23 Apollo tools that could create contacts, run sequences, send emails, buy mailboxes or
-     spend credits in bulk. The agent cannot call them, whatever the prompt says.
+   - `deny`: every Apollo tool that creates, updates, deletes, merges, sends, spends credits (enrich,
+     validate) or starts an agent or sequence: 40 tools offered by the Apollo MCP server on 2026-12-20,
+     plus 23 older names kept in case they return. The agent cannot call them, whatever the prompt says.
+     Any other Apollo tool is not allowed either, so Claude Code asks before each call.
+     [`tests/test_settings.py`](tests/test_settings.py) checks the list against a snapshot of the tool
+     names: when Apollo adds tools, add them to that snapshot and the test says which must be denied.
 2. **Two explicit keywords, per folder.** `BROUILLON` turns a reviewed text into a Gmail draft;
    `ACCEPTED` sends that draft. Approval for one folder never carries over to another.
 3. **Locks in the code.** The scripts refuse, with a clear message, and the agent is told never to work around a refusal:

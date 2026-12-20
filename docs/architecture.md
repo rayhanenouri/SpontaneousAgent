@@ -83,7 +83,7 @@ stateDiagram-v2
 | Relance = new email, new subject | ✓ | | `Re:`/`Fwd:` and reused-subject checks; no `threadId` |
 | Only real demo links | ✓ | | `known_demo_urls()` + exactly-once check |
 | Send what the human saw | | | `drafts.send` by id, recipient re-checked |
-| No bulk Apollo actions or spending | ✓ | `deny` list (23 tools) | |
+| No bulk Apollo actions or spending | ✓ | `deny` list (63 tools, checked by `tests/test_settings.py`) | |
 
 ## Gmail scopes
 
