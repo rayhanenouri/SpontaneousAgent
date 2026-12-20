@@ -1,6 +1,6 @@
 # SpontaneousAgent
 
-<a href="https://rayhanenouri.github.io/SpontaneousAgent/"><img src="https://img.shields.io/badge/%E2%96%B6%20Live%20demo-FFD60A?style=for-the-badge" alt="▶ Live demo" height="48"></a>
+<a href="https://rayhanenouri.github.io/SpontaneousAgent/"><img src="https://img.shields.io/badge/%E2%96%B6%20Live%20demo-D10000?style=for-the-badge" alt="▶ Live demo" height="48"></a>
 
 **An AI system that helps me find the recruiters who are actually looking for my profile, and write to
 each of them about their real needs. I correct, modify and tailor every email before I approve it.**
