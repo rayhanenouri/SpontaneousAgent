@@ -77,7 +77,47 @@ REFUS = [
     "absage",
     "nicht berucksichtigen",
     "keine moglichkeit",
+    # more common phrasings (texts are normalized: lower case, no accents)
+    "donnerons pas suite",
+    "pas de besoin",
+    "aucun besoin",
+    "poste a ete pourvu",
+    "poste est pourvu",
+    "deja pourvu",
+    "pas de stagiaire",
+    "ne prenons pas de stagiaire",
+    "ne retiendrons pas",
+    "gel des recrutements",
+    "has been filled",
+    "has already been filled",
+    "not hiring",
+    "no internship",
+    "not offering internships",
+    "will not proceed",
+    "not be proceeding",
+    "pursue other candidates",
+    "hiring freeze",
+    "no vacancies",
+    "keine praktikumsstelle",
+    "absagen",
+    "bereits besetzt",
+    "anderweitig besetzt",
+    "nicht weiterverfolgen",
+    "keine offenen stellen",
 ]
+# Refusal words that out-of-office messages also use ("unfortunately I am away", "je n'ai pas
+# la possibilité de lire mes emails"): inside an auto-reply they alone do not make a refusal.
+AMBIGU_AUTO = {
+    "malheureusement",
+    "unfortunately",
+    "leider",
+    "pas en mesure",
+    "pas la possibilite",
+    "ne pouvons pas",
+    "ne pourrons pas",
+    "not in a position",
+    "keine moglichkeit",
+}
 NE_PLUS_CONTACTER = [
     "ne plus me contacter",
     "ne plus nous contacter",
@@ -194,6 +234,8 @@ def build_history(service, email, domains, me=SENDER_EMAIL):
         refus = found(objet + "\n" + texte, REFUS)
         stop = found(objet + "\n" + texte, NE_PLUS_CONTACTER)
         auto = found(objet + "\n" + texte, AUTO)
+        if auto:  # an auto-reply can still carry a refusal: keep the unambiguous phrases
+            refus = [p for p in refus if p not in AMBIGU_AUTO]
         reponses.append(
             {
                 "date": when(m),
@@ -201,7 +243,7 @@ def build_history(service, email, domains, me=SENDER_EMAIL):
                 "de_la_personne": email in sender.lower(),
                 "objet": objet,
                 "texte": texte,
-                "refus": bool(refus) and not auto,
+                "refus": bool(refus),
                 "ne_plus_contacter": bool(stop),
                 "auto_reponse": bool(auto),
                 "indices": refus + stop + auto,
