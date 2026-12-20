@@ -1,13 +1,50 @@
 # SpontaneousAgent
 
-**A human-in-the-loop agent system for spontaneous internship applications**, built on Claude Code
-(skills + subagents), the Gmail API and Apollo. It finds the recruiters most likely to say yes, researches
-each company, writes one tailored email per person, and lets the human review every word in Gmail.
-Nothing is sent without an explicit `ACCEPTED`.
+**An AI system that helps me find the recruiters who are actually looking for my profile, and write to
+each of them about their real needs. I approve every email before it leaves.**
 
 [![CI](https://github.com/rayhanenouri/SpontaneousAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/rayhanenouri/SpontaneousAgent/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
+## Why I built this
+
+I'm a final-year engineering student looking for my end-of-studies internship in AI, abroad. I started the
+usual way: spontaneous applications by hand, 20 to 30 a day. Most of them went to people who were never
+going to hire someone like me. They didn't recruit interns, their company didn't do AI, or they had already
+said no.
+
+The problem wasn't writing more emails. It was writing to the right people, about the right thing.
+So I built a system that does what I was doing badly by hand:
+
+- **Find the recruiters who search for my profile.** They hire interns directly, their company works on AI
+  or is hiring in AI right now, and they take international interns. Everyone else is ranked lower or left
+  out, so I don't spend time on people who were never looking for me.
+- **Understand what each company needs.** Before writing, the agent reads about the company's recent
+  projects and open positions, and matches one of them to something I have actually done.
+- **Never contact the wrong person.** Not someone who already refused, not the same person twice, and no
+  follow-up sent too early.
+
+## "So your applications are written by AI?"
+
+That's a fair question, and it's the first one I'd ask. Here's my honest answer.
+
+- **I approve every email, twice.** First the text in my terminal, then the real email in my Gmail, where I
+  can still change any word. The only script that sends can only send a draft I have already seen, and it
+  runs only after my `ACCEPTED` and a permission prompt I click myself.
+- **It's built from my real profile.** The agent works from my CV and my profile, and I check every claim
+  before approving. Demo links must come from my own list, or the script refuses to create the draft.
+- **The model drafts; the choices are mine.** Who to contact, what to propose, what I can honestly claim,
+  what tone I want. When I correct a draft, the correction is saved with its reason, so the next drafts
+  follow it.
+- **Fewer, better emails, not mass mailing.** The point is to stop writing to people who aren't hiring
+  someone like me, and to make each email specific to the person reading it.
+
+I designed and directed this system: the workflow, the rules, the safety checks and what each test must
+prove. I built it with [Claude Code](https://docs.claude.com/en/docs/claude-code) as my coding agent, and I
+reviewed the plan, the evidence and the tests for every change.
+
+## Demo
 
 <!-- DEMO GIF: record a /candidature run (draft shown → BROUILLON → Gmail draft → ACCEPTED),
      save it as docs/demo.gif and uncomment the next line.
@@ -15,171 +52,131 @@ Nothing is sent without an explicit `ACCEPTED`.
 -->
 > 🎬 *Demo GIF coming soon.*
 
----
-
-## The problem
-
-Spontaneous applications work when they are **specific**: a recent project of the company, a concrete
-internship topic, one proof from the CV that matches it. Doing that well takes 30–60 minutes per recruiter.
-Automating it naively is worse than not doing it: generic emails, the same person contacted twice, a
-company that already said no contacted again, a broken or invented demo link.
-
-This project automates the slow parts (sourcing, research, first draft, bookkeeping, follow-ups) and puts
-**hard locks** on the parts that can hurt (who gets an email, when, and with what).
-
-## Architecture
+## How it works
 
 ```mermaid
 flowchart LR
-    A[(Apollo<br/>MCP)] -->|people search<br/>+ paid email match| B["/sourcing<br/>rank recruiters"]
-    B -->|inbox/&lt;folder&gt;/recruiter.md<br/>data/suivi.csv| C[check_history.py<br/>Gmail, read-only]
-    C -->|refusal / do-not-contact| X[status = refus<br/>stop]
-    C -->|already replied| Q[ask the human]
-    C -->|first email or relance due| D[redacteur subagent<br/>Opus · web research]
-    D -->|brouillon.md + meta.md| E{{Human review<br/>in the terminal}}
+    A[(Apollo)] --> B["/sourcing<br/>rank recruiters"]
+    B --> C[check_history.py<br/>Gmail, read-only]
+    C -->|refused / do not contact| X[stop]
+    C -->|already replied| Q[ask me]
+    C -->|first email or follow-up due| D[writer subagent<br/>research + draft]
+    D --> E{{my review<br/>in the terminal}}
     E -->|remarks| D
-    E -->|BROUILLON| F[send.py<br/>Gmail DRAFT + CV + signature]
-    F --> G{{Human review<br/>in Gmail}}
-    G -->|ACCEPTED| H[send_draft.py<br/>sends the draft unchanged]
-    H --> I[fetch_replies.py<br/>/resultats analysis]
-    I -->|new rules + why| M[(memory/)]
+    E -->|BROUILLON| F[send.py<br/>Gmail draft]
+    F --> G{{my review<br/>in Gmail}}
+    G -->|ACCEPTED| H[send_draft.py<br/>sends that draft]
+    H --> I["/resultats<br/>replies → rules"]
+    I --> M[(memory)]
     M --> D
-    H -.->|no reply after 14 / 21 / 30 days| C
 ```
 
-| Piece | Kind | Role |
-|---|---|---|
-| `/sourcing` | Claude Code skill | Finds and ranks recruiters (Apollo), creates one folder per person in `inbox/` |
-| `/candidature` | Claude Code skill | Orchestrates one folder at a time: history → draft → review → Gmail draft → send |
-| `/relance` | Claude Code skill | Follow-ups: a **new** email with a **new** strategy, never a "Re:" in the old thread |
-| `/resultats` | Claude Code skill | Analyses replies and tracking reports, proposes new rules |
-| `redacteur` | Subagent (Opus) | Researches the company and writes the email, its 5 subject lines and its rationale |
-| `scripts/check_history.py` | Python, read-only | Everything already exchanged with the person / company in Gmail |
-| `scripts/send.py` | Python | Creates the Gmail **draft** after every check passes; never sends |
-| `scripts/send_draft.py` | Python | The **only** code path that sends: the existing draft, unchanged |
-| `scripts/fetch_replies.py` | Python, read-only | Collects replies into `data/reponses.csv` |
+1. **Sourcing** ranks recruiters from Apollo by how likely they are to hire someone with my profile.
+2. **History check**: before writing anything, the system reads my Gmail for that person and their company.
+   A refusal stops everything, and a reply comes to me.
+3. **Writing**: a subagent researches the company, writes the email and explains each choice in `meta.md`.
+4. **Two approvals**: `BROUILLON` turns my reviewed text into a Gmail draft, and `ACCEPTED` sends that
+   exact draft.
+5. **Learning**: replies feed `/resultats`, which proposes new rules. I keep only the ones I agree with.
 
-More in [docs/architecture.md](docs/architecture.md) and [docs/decisions.md](docs/decisions.md).
+It runs as Claude Code skills (`/sourcing`, `/candidature`, `/relance`, `/resultats`), one writer subagent,
+and four small Python scripts that do everything with side effects. Details are in
+[docs/architecture.md](docs/architecture.md).
 
-## Human-in-the-loop design
+## Design decisions
 
-Safety does not rely on the model behaving well. It is enforced in four independent layers:
+**The model writes; code decides who gets an email.** Prompts can be misread, and long contexts get
+summarized. So every rule whose violation can't be undone is checked in code: contacting a company that
+refused, a second first email, an early follow-up, an invented link, a changed recipient. The model has
+freedom over the words, and none over who receives them.
 
-1. **Claude Code permission rules** ([`.claude/settings.json`](.claude/settings.json))
-   - `allow`: read-only operations only (history check, reply fetch, free Apollo search).
-   - `ask`: `send.py`, `send_draft.py` and the paid `apollo_people_match`: the human approves each call.
-   - `deny`: every Apollo tool that creates, updates, deletes, merges, sends, spends credits (enrich,
-     validate) or starts an agent or sequence: 40 tools offered by the Apollo MCP server on 2026-12-20,
-     plus 23 older names kept in case they return. The agent cannot call them, whatever the prompt says.
-     Any other Apollo tool is not allowed either, so Claude Code asks before each call.
-     [`tests/test_settings.py`](tests/test_settings.py) checks the list against a snapshot of the tool
-     names: when Apollo adds tools, add them to that snapshot and the test says which must be denied.
-2. **Two explicit keywords, per folder.** `BROUILLON` turns a reviewed text into a Gmail draft;
-   `ACCEPTED` sends that draft. Approval for one folder never carries over to another.
-3. **Locks in the code.** The scripts refuse, with a clear message, and the agent is told never to work around a refusal:
-   - a recipient, or anyone at a company (same site), with the status `refus`;
-   - a second "first email" to someone already drafted / contacted (that must be a relance);
-   - a relance before its delay (14 days after the first email, then 21, then 30), with the wrong
-     number, to another recipient, or with a subject already used or starting with `Re:` / `Fwd:`;
-   - a draft without a fresh history check: `historique.json` missing, for another address, or over 24 hours old;
-   - a demo link that is not in a table row of `memory/demos.md`, or that does not appear exactly once;
-   - a Gmail draft whose To line is not exactly the one recipient, with a Cc/Bcc not listed in `final.json`
-     (`cc`), or that cannot be identified unambiguously;
-   - a folder already drafted or already sent.
-4. **Gmail drafts as the final review surface.** The human sees the real email (attachment, signature,
-   links) in their own client and may edit it; `send_draft.py` sends it exactly as it is.
+**Gmail drafts and two approvals.** `send.py` can only create a draft. `send_draft.py` sends that draft by
+its id, so what leaves is exactly what I saw in Gmail, including any edit I made there. It costs me one
+extra step per email.
 
-Every lock is covered by tests that run against a fake Gmail client ([`tests/`](tests/)). Mutation checks
-(disabling a lock) make the suite fail.
+**Check Gmail per contact, right before writing.** I don't extract my mailbox in bulk. The tracking file can
+be out of date: an email sent from the Gmail app, or a refusal that arrived yesterday. So a few read-only queries
+run per person, just before each draft. They also catch a refusal from someone else at the same company.
 
-## Installation
+**A strong model for the writer.** One generic email burns the contact, and the volume is small, so I use
+Opus for the research and writing. It runs as a subagent with a clean context: my CV, my rules, my past
+approved emails and the recruiter's folder.
 
-Requires Python 3.11+, [Claude Code](https://docs.claude.com/en/docs/claude-code), a Google account and an Apollo account.
+**Every learned rule keeps its "why".** "Mention the visa only if it's a likely objection here" works in new
+situations. "Don't mention the visa" doesn't. The reason is what lets the model apply the principle.
 
-1. **Clone and install**
-   ```bash
-   git clone https://github.com/rayhanenouri/SpontaneousAgent.git && cd SpontaneousAgent
-   python -m venv .venv && source .venv/bin/activate
-   pip install -r requirements-dev.txt && pre-commit install
-   ```
-2. **Gmail API.** In Google Cloud, enable the Gmail API, create an OAuth client of type *Desktop app*,
-   save it as `credentials.json` at the root (git-ignored), then run:
-   ```bash
-   python scripts/gmail_auth.py   # opens the browser once, writes token.json (git-ignored, chmod 600)
-   ```
-3. **Local settings**
-   ```bash
-   cp .env.example .env           # SENDER_EMAIL, CV_FILENAME
-   ```
-4. **Your private data** (all git-ignored), from the templates:
-   ```bash
-   mkdir -p prompts memory/emails_acceptes data inbox reports CV/fr CV/en
-   cp templates/prompts/1_prompt_original.example.md   prompts/1_prompt_original.md
-   cp templates/prompts/2_infos_et_exemples.example.md prompts/2_infos_et_exemples.md
-   cp templates/memory/regles_apprises.example.md      memory/regles_apprises.md
-   cp templates/memory/demos.example.md                memory/demos.md
-   cp templates/memory/profil.example.md               memory/profil.md
-   cp templates/seeds.example.md                       seeds.md
-   head -1 templates/data/suivi.example.csv > data/suivi.csv
-   # then put your CV as CV/fr/$CV_FILENAME and CV/en/$CV_FILENAME, and edit every file above
-   ```
-5. **Apollo + Claude Code.** Add the Apollo MCP server to Claude Code (OAuth), then start `claude` in the
-   project folder. The permission rules in `.claude/settings.json` load automatically.
+More in [docs/decisions.md](docs/decisions.md).
 
-## Usage
+## Safety, reliability and governance
 
-Inside Claude Code:
+What the code does today, with where it does it:
 
-| Command | What happens |
-|---|---|
-| `/sourcing seeds` | Ranks the recruiters listed in `seeds.md`, shows the cost, asks before spending credits |
-| `/sourcing 20` | Autonomous Apollo search for 20 new recruiters |
-| `/candidature [folder]` | Next folder by priority: history → draft → your remarks → `BROUILLON` → Gmail draft → `ACCEPTED` |
-| `/relance` | Follow-ups whose delay is reached, each with a new strategy |
-| `/resultats` | Analysis of replies and tracking, proposed rules (added only if you validate them) |
+- **Approval gates.** `BROUILLON`, then `ACCEPTED`, per folder, plus a Claude Code permission prompt on each
+  run of the two send scripts ([`.claude/settings.json`](.claude/settings.json)).
+- **No contact after a refusal.** Refusals and "do not contact" requests are flagged, even inside an
+  out-of-office reply. A refused person, or anyone at the same company (same name or same site domain), is
+  then refused by both scripts (`scripts/send.py:191`).
+- **No double sends.** A folder is drafted once and sent once, and a second first email to the same person is
+  refused (`scripts/send.py:280`, `:329`, `scripts/send_draft.py:121`).
+- **Fresh history.** No draft unless the Gmail history check is for this recipient and under 24 hours old
+  (`scripts/send.py:243`).
+- **Exact recipients.** The draft must go to exactly one validated address, with no Cc or Bcc beyond the ones
+  I planned (`scripts/send_draft.py:75`).
+- **Follow-ups that respect people.** A new email with a new subject, never a `Re:`, after 14, then 21, then
+  30 days.
+- **Least privilege.** 63 Apollo tools that could write data, spend credits or start agents are denied
+  outright, and a test checks that list.
+- **Audit trail.** Each contact has a folder with why they were chosen, what Gmail showed, the writer's
+  sources and reasons, the approved text, and the Gmail ids. `data/suivi.csv` tracks every status change.
+- **Privacy.** My CV, prompts, contacts and credentials are git-ignored, gitleaks scans every commit, and
+  commits use a GitHub noreply address.
 
-Scripts can also be run directly:
+## Testing and CI
 
-```bash
-python scripts/check_history.py jane@acme.example acme.example,acme-group.example   # read-only JSON
-python scripts/send.py inbox/jane_acme          # needs inbox/jane_acme/final.json; creates a draft
-python scripts/send_draft.py inbox/jane_acme    # sends that draft
-python scripts/fetch_replies.py                 # data/reponses.csv
-```
+- **181 tests** with `pytest`, against an in-memory fake Gmail client. No network, no real data.
+- **Every safety check has tests** in [`tests/`](tests/), one file per script. The last five
+  fixes were written test-first: I saw each test fail on the old code, then pass after the fix
+  ([PR #1](https://github.com/rayhanenouri/SpontaneousAgent/pull/1)).
+- **CI** on every push and pull request: ruff and pytest on Python 3.11, 3.12 and 3.13, plus gitleaks on the
+  full git history. Pre-commit runs the same checks locally.
 
-Development:
+## What I learned
 
-```bash
-pytest                       # 80+ tests, fake Gmail client, no network
-ruff check . && ruff format --check .
-pre-commit run --all-files   # includes gitleaks
-```
+- **The risk is in the actions, not the words.** A good draft is mostly about good context. Most of the
+  work went into deciding who gets an email, and when.
+- **Check your own safety claims.** Reviewing the whole flow, I found five checks weaker than this README
+  used to say. One recipient check only tested whether the address appeared *somewhere* in the To line. Each
+  is now fixed and tested.
+- **Approve the real thing.** Reviewing the email in Gmail shows what a text preview hides: the attachment,
+  the signature, how a link renders.
 
-## Repository layout
+**Next:** once I have enough replies, measure what works (subject, angle, country, company size, recruiter
+role), carefully, since the samples will be small. Then base `/resultats` on that data rather than on
+impressions.
 
-```
-.claude/            skills (sourcing, candidature, relance, resultats), redacteur subagent, permission rules
-scripts/            Gmail scripts and their locks; config.py reads .env
-tests/              pytest suite + in-memory fake Gmail client
-templates/          anonymized examples of every private file
-docs/               architecture and design decisions
-# git-ignored, created locally: inbox/ data/ memory/ prompts/ reports/ CV/ seeds.md .env credentials.json token.json
-```
+## Setup
+
+Requires Python 3.11+, Claude Code, a Google account and an Apollo account.
+
+1. **Install:** clone the repo, create a virtual environment, then
+   `pip install -r requirements-dev.txt && pre-commit install`.
+2. **Gmail:** create a *Desktop app* OAuth client in Google Cloud with the Gmail API enabled, save it as
+   `credentials.json`, then run `python scripts/gmail_auth.py`.
+3. **Settings:** `cp .env.example .env`, then set `SENDER_EMAIL` and `CV_FILENAME`.
+4. **Private files:** copy each file from `templates/` to its place (`prompts/`, `memory/`, `data/`,
+   `seeds.md`), add your CV to `CV/fr/` and `CV/en/`, and edit them. All of it is git-ignored.
+5. **Run:** add the Apollo MCP server to Claude Code, start `claude` in the folder, and use `/sourcing`, then
+   `/candidature`.
 
 ## Limitations
 
-- **Refusal detection is keyword-based** (French, English, German). It flags; it does not judge. The
-  skills require the agent to read every reply before deciding, and a missed phrasing is possible.
-- **"Same company" means the same `entreprise` value or a shared site domain**: the recruiter's email domain
-  or the `Site :` line of `recruiter.md` (webmails excluded). Group domains (`Domaines :`) are not used, so
-  one site's refusal does not block the group's other sites; the agent maintains those lines.
-- **Gmail is the only source of truth for history.** Emails sent from another mailbox are invisible.
-- **The LLM parts are not unit-tested.** Tests cover the deterministic locks; draft quality is judged by
-  the human review loop and by `/resultats`.
-- **Single user, local files.** `data/suivi.csv` is written atomically, but there is no locking for
-  concurrent runs.
-- Prompts and skills are written in French, the language the system was built and used in.
-- Apollo data (titles, emails) can be stale; only verified emails or official recruiting addresses are used.
+- Refusal detection is keyword-based (French, English, German). The skills require reading every reply, but
+  an unusual phrasing can be missed.
+- Gmail is the only history source. Emails sent from another mailbox are invisible.
+- The scripts trust local files that the agent may edit. It's a single-user tool, not a shared service.
+- One site's refusal doesn't block a whole group. Group domains are left out on purpose.
+- Draft quality isn't unit-tested. It's judged by my review and by the replies.
+- The prompts and skills are in French, the language I built and use it in.
 
 ## License
 
