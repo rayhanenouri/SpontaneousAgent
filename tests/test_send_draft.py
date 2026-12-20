@@ -117,6 +117,19 @@ def test_refuses_when_the_company_refused_after_the_draft(project, gmail):
     assert_not_sent(gmail, folder)
 
 
+def test_refuses_when_same_domain_refused_under_another_name_after_the_draft(project, gmail):
+    project.write_suivi(
+        [
+            project.row("sam_acme", "sam@acme-robotics.com", statut="refus", entreprise="Acme"),
+            project.row("alex_acme", TO, statut="brouillon_gmail", entreprise="Acme Robotics"),
+        ]
+    )
+    folder = drafted(project, gmail)
+    with pytest.raises(SystemExit, match=r"domaine acme-robotics\.com"):
+        run(send_draft, folder)
+    assert_not_sent(gmail, folder)
+
+
 @pytest.mark.parametrize("statut", ["envoye", "relance"])
 def test_refuses_a_second_first_email(project, gmail, statut):
     project.write_suivi(

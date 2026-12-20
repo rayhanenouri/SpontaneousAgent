@@ -47,7 +47,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
-from config import CV_FILENAME
+from config import CV_FILENAME, WEBMAIL
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = ROOT / "token.json"
@@ -163,9 +163,31 @@ def delai_relance(nb):
     return 14 if nb == 0 else 21 if nb == 1 else 30
 
 
-def refus_reason(rows, to, entreprise):
-    """Why this recipient or company must not be contacted, or None."""
+def clean_domain(value):
+    """'https://www.Acme.com/fr/' or 'jane@Acme.com' -> 'acme.com'; '' for a webmail."""
+    d = (value or "").strip().lower().rsplit("@", 1)[-1]
+    d = re.sub(r"^https?://", "", d).removeprefix("www.").split("/")[0].strip(" .")
+    return "" if d in WEBMAIL else d
+
+
+def site_domains(email, dossier):
+    """Domains that identify one site of a company: the email's, and the 'Site :' line
+    of inbox/<dossier>/recruiter.md. Group domains (the 'Domaines :' line) are left out
+    on purpose: one site's refusal must not block the group's other sites."""
+    domains = {clean_domain(email)}
+    recruiter = ROOT / "inbox" / (dossier or "") / "recruiter.md"
+    if dossier and recruiter.exists():
+        m = re.search(r"(?im)^site\s*:\s*(\S+)", recruiter.read_text(encoding="utf-8"))
+        if m:
+            domains.add(clean_domain(m.group(1)))
+    return domains - {""}
+
+
+def refus_reason(rows, to, entreprise, dossier=None):
+    """Why this recipient or company must not be contacted, or None.
+    Same company = same 'entreprise' value, or a shared site domain (email or 'Site :')."""
     ent = (entreprise or "").strip().casefold()
+    mine = site_domains(to, dossier)
     for row in rows:
         if row.get("statut") != "refus":
             continue
@@ -173,6 +195,12 @@ def refus_reason(rows, to, entreprise):
             return f"{to} a le statut 'refus' (dossier {row.get('dossier')})"
         if ent and row.get("entreprise", "").strip().casefold() == ent:
             return f"l'entreprise {entreprise} a le statut 'refus' (dossier {row.get('dossier')})"
+        shared = mine & site_domains(row.get("email", ""), row.get("dossier"))
+        if shared:
+            return (
+                f"le domaine {', '.join(sorted(shared))} est celui de {row.get('entreprise') or row.get('dossier')}, "
+                f"au statut 'refus' (dossier {row.get('dossier')})"
+            )
     return None
 
 
@@ -227,7 +255,7 @@ def main():
 
     rows = read_suivi()
     row = next((r for r in rows if r.get("dossier") == dossier), None)
-    reason = refus_reason(rows, to, row.get("entreprise") if row else "")
+    reason = refus_reason(rows, to, row.get("entreprise") if row else "", dossier)
     if reason:
         sys.exit(f"Refusé : {reason}. On ne recontacte pas après un refus.")
 

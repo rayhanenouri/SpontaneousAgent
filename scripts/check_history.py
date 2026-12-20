@@ -27,36 +27,9 @@ import sys
 import unicodedata
 from datetime import datetime
 
-from config import SENDER_EMAIL
+from config import SENDER_EMAIL, WEBMAIL
 from fetch_replies import message_text
 from send import gmail_service
-
-WEBMAIL = {
-    "gmail.com",
-    "googlemail.com",
-    "outlook.com",
-    "outlook.fr",
-    "hotmail.com",
-    "hotmail.fr",
-    "live.com",
-    "live.fr",
-    "msn.com",
-    "yahoo.com",
-    "yahoo.fr",
-    "icloud.com",
-    "me.com",
-    "gmx.de",
-    "gmx.net",
-    "gmx.fr",
-    "web.de",
-    "orange.fr",
-    "free.fr",
-    "laposte.net",
-    "sfr.fr",
-    "proton.me",
-    "protonmail.com",
-    "aol.com",
-}
 
 REFUS = [
     "ne pas donner suite",

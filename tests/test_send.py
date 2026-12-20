@@ -167,6 +167,86 @@ def test_other_company_refusal_does_not_block(project, gmail):
     assert len(gmail.created) == 1
 
 
+def recruiter_md(project, dossier, text):
+    (project.folder(dossier) / "recruiter.md").write_text(text, encoding="utf-8")
+
+
+def test_refuses_same_email_domain_under_another_company_name(project, gmail):
+    """'Acme' and 'Acme Robotics' are one company when the email domain is the same."""
+    project.write_suivi(
+        [
+            project.row("sam_acme", "Sam@ACME-Robotics.com", statut="refus", entreprise="Acme"),
+            project.row("alex_acme", TO, entreprise="Acme Robotics"),
+        ]
+    )
+    folder = project.folder("alex_acme")
+    project.final(folder)
+    with pytest.raises(SystemExit, match=r"domaine acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_refuses_when_the_refused_site_domain_is_the_recipient_domain(project, gmail):
+    """The refusal came from a careers address; recruiter.md 'Site :' names the real site."""
+    project.write_suivi(
+        [
+            project.row("jobs_acme", "jobs@acme-careers.com", statut="refus", entreprise="Acme SAS"),
+            project.row("alex_acme", TO, entreprise="Acme Robotics"),
+        ]
+    )
+    recruiter_md(project, "jobs_acme", "Nom : Jobs\nSite : https://www.Acme-Robotics.com/fr/\n")
+    folder = project.folder("alex_acme")
+    project.final(folder)
+    with pytest.raises(SystemExit, match=r"domaine acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_refuses_when_the_folder_site_is_a_refused_email_domain(project, gmail):
+    """Recipient on an official recruiting address; its site is the refused company's domain."""
+    project.write_suivi(
+        [
+            project.row("sam_acme", "sam@acme-robotics.com", statut="refus", entreprise="Acme"),
+            project.row("rh_acme", "rh@acme-jobs.com", entreprise="Acme Robotics SAS"),
+        ]
+    )
+    recruiter_md(project, "rh_acme", "Site : acme-robotics.com\n")
+    folder = project.folder("rh_acme")
+    project.final(folder, to="rh@acme-jobs.com")
+    with pytest.raises(SystemExit, match=r"domaine acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_shared_group_domain_does_not_block_another_site(project, gmail):
+    """Group domains (Domaines line) are not used: another site of the group stays eligible."""
+    project.write_suivi(
+        [
+            project.row("sam_aero", "sam@acme-aero.com", statut="refus", entreprise="Acme Aero"),
+            project.row("alex_acme", TO, entreprise="Acme Robotics"),
+        ]
+    )
+    recruiter_md(project, "sam_aero", "Site : acme-aero.com\nDomaines : acme-aero.com,acme-group.com\n")
+    recruiter_md(project, "alex_acme", "Site : acme-robotics.com\nDomaines : acme-robotics.com,acme-group.com\n")
+    folder = project.folder("alex_acme")
+    project.final(folder)
+    run(send, folder)
+    assert len(gmail.created) == 1
+
+
+def test_webmail_refusal_does_not_block_other_webmail_addresses(project, gmail):
+    project.write_suivi(
+        [
+            project.row("kim_other", "kim@gmail.com", statut="refus", entreprise="Other Corp"),
+            project.row("alex_acme", "alex@gmail.com"),
+        ]
+    )
+    folder = project.folder("alex_acme")
+    project.final(folder, to="alex@gmail.com")
+    run(send, folder)
+    assert len(gmail.created) == 1
+
+
 # --- duplicates and subjects -----------------------------------------------------
 
 

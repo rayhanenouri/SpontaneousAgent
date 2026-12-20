@@ -102,7 +102,7 @@ def main():
 
     rows = read_suivi()
     row = next((r for r in rows if r.get("dossier") == dossier), None)
-    reason = refus_reason(rows, to, row.get("entreprise") if row else "")
+    reason = refus_reason(rows, to, row.get("entreprise") if row else "", dossier)
     if reason:
         sys.exit(f"Refusé : {reason}. On ne recontacte pas après un refus.")
     if relance_n is None:

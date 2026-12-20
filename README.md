@@ -164,8 +164,9 @@ docs/               architecture and design decisions
 
 - **Refusal detection is keyword-based** (French, English, German). It flags; it does not judge. The
   skills require the agent to read every reply before deciding, and a missed phrasing is possible.
-- **"Same company" means the same `entreprise` value** in `data/suivi.csv`. Two sites of one group must be
-  named distinctly, and the domain list per recruiter is maintained by the agent.
+- **"Same company" means the same `entreprise` value or a shared site domain**: the recruiter's email domain
+  or the `Site :` line of `recruiter.md` (webmails excluded). Group domains (`Domaines :`) are not used, so
+  one site's refusal does not block the group's other sites; the agent maintains those lines.
 - **Gmail is the only source of truth for history.** Emails sent from another mailbox are invisible.
 - **The LLM parts are not unit-tested.** Tests cover the deterministic locks; draft quality is judged by
   the human review loop and by `/resultats`.
