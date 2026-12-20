@@ -27,5 +27,34 @@ load_dotenv(ROOT / ".env")
 
 # Gmail address that sends the applications: its own messages are never counted as replies.
 SENDER_EMAIL = os.environ.get("SENDER_EMAIL", "").strip().lower()
+# Webmail domains: shared by unrelated people, so never a company domain.
+WEBMAIL = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "outlook.com",
+        "outlook.fr",
+        "hotmail.com",
+        "hotmail.fr",
+        "live.com",
+        "live.fr",
+        "msn.com",
+        "yahoo.com",
+        "yahoo.fr",
+        "icloud.com",
+        "me.com",
+        "gmx.de",
+        "gmx.net",
+        "gmx.fr",
+        "web.de",
+        "orange.fr",
+        "free.fr",
+        "laposte.net",
+        "sfr.fr",
+        "proton.me",
+        "protonmail.com",
+        "aol.com",
+    }
+)
 # File name of the CV in CV/fr/ and CV/en/; it is also the attachment name the recruiter sees.
 CV_FILENAME = os.environ.get("CV_FILENAME", "CV.pdf").strip()

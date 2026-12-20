@@ -5,7 +5,8 @@ automatically), and after ACCEPTED it is sent as is by scripts/send_draft.py.
 
 Usage: python scripts/send.py <folder>
 
-Reads <folder>/final.json {"to", "subject", "body", "cv_lang", "demo_url"} and
+Reads <folder>/final.json {"to", "subject", "body", "cv_lang", "demo_url"}, with an
+optional "cc" list (the only copies send_draft.py will accept), and
 creates an HTML Gmail draft with CV/<cv_lang>/<CV_FILENAME> attached (CV_FILENAME
 from .env) and
 the default Gmail signature of the account appended at the end.
@@ -24,9 +25,11 @@ Two kinds of folder:
   reached (14 days after the first email, then 21, then 30 between relances).
   The status is not changed here (send_draft.py updates it after sending).
 
-Always refuses: a recipient or a company (same "entreprise" value, i.e. same
-site) with the status "refus"; a subject already used for this person, or
-starting with "Re:"; an existing <folder>/draft.json or <folder>/sent.json.
+Always refuses: a recipient or a company (same "entreprise" value, or same
+site domain) with the status "refus"; a subject already used for this person, or
+starting with "Re:"; an existing <folder>/draft.json or <folder>/sent.json; a
+<folder>/historique.json that is missing, for another email, or over 24 h old
+(the history must be checked with check_history.py just before drafting).
 
 Writes <folder>/draft.json.
 """
@@ -39,15 +42,16 @@ import os
 import re
 import sys
 import tempfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
+from email.utils import getaddresses
 from pathlib import Path
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
-from config import CV_FILENAME
+from config import CV_FILENAME, WEBMAIL
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = ROOT / "token.json"
@@ -63,6 +67,7 @@ BLOCKING_STATUSES = ("brouillon_gmail", "envoye", "relance")
 ACTIVE_STATUSES = ("envoye", "relance")
 RELANCE_DIR = re.compile(r"^relance_(\d+)$")
 DEMOS = ROOT / "memory" / "demos.md"
+HISTORY_MAX_AGE = timedelta(hours=24)
 
 
 def known_demo_urls():
@@ -163,9 +168,31 @@ def delai_relance(nb):
     return 14 if nb == 0 else 21 if nb == 1 else 30
 
 
-def refus_reason(rows, to, entreprise):
-    """Why this recipient or company must not be contacted, or None."""
+def clean_domain(value):
+    """'https://www.Acme.com/fr/' or 'jane@Acme.com' -> 'acme.com'; '' for a webmail."""
+    d = (value or "").strip().lower().rsplit("@", 1)[-1]
+    d = re.sub(r"^https?://", "", d).removeprefix("www.").split("/")[0].strip(" .")
+    return "" if d in WEBMAIL else d
+
+
+def site_domains(email, dossier):
+    """Domains that identify one site of a company: the email's, and the 'Site :' line
+    of inbox/<dossier>/recruiter.md. Group domains (the 'Domaines :' line) are left out
+    on purpose: one site's refusal must not block the group's other sites."""
+    domains = {clean_domain(email)}
+    recruiter = ROOT / "inbox" / (dossier or "") / "recruiter.md"
+    if dossier and recruiter.exists():
+        m = re.search(r"(?im)^site\s*:\s*(\S+)", recruiter.read_text(encoding="utf-8"))
+        if m:
+            domains.add(clean_domain(m.group(1)))
+    return domains - {""}
+
+
+def refus_reason(rows, to, entreprise, dossier=None):
+    """Why this recipient or company must not be contacted, or None.
+    Same company = same 'entreprise' value, or a shared site domain (email or 'Site :')."""
     ent = (entreprise or "").strip().casefold()
+    mine = site_domains(to, dossier)
     for row in rows:
         if row.get("statut") != "refus":
             continue
@@ -173,6 +200,12 @@ def refus_reason(rows, to, entreprise):
             return f"{to} a le statut 'refus' (dossier {row.get('dossier')})"
         if ent and row.get("entreprise", "").strip().casefold() == ent:
             return f"l'entreprise {entreprise} a le statut 'refus' (dossier {row.get('dossier')})"
+        shared = mine & site_domains(row.get("email", ""), row.get("dossier"))
+        if shared:
+            return (
+                f"le domaine {', '.join(sorted(shared))} est celui de {row.get('entreprise') or row.get('dossier')}, "
+                f"au statut 'refus' (dossier {row.get('dossier')})"
+            )
     return None
 
 
@@ -189,6 +222,48 @@ def previous_subjects(dossier_dir, folder):
         if d != folder and fin.exists() and ((d / "sent.json").exists() or (d / "draft.json").exists()):
             subjects.add(json.loads(fin.read_text(encoding="utf-8")).get("subject", ""))
     return {s.strip().casefold() for s in subjects if s.strip()}
+
+
+def cc_list(value):
+    """The optional "cc" of final.json: a list of single email addresses (ValueError otherwise)."""
+    if value in (None, "", []):
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError("« cc » doit être une liste d'adresses email")
+    out = []
+    for item in value:
+        parsed = getaddresses([item])
+        addr = parsed[0][1].strip() if len(parsed) == 1 else ""
+        if not re.fullmatch(r"[^@\s,]+@[^@\s,]+\.[^@\s,]+", addr) or addr.lower() != item.strip().lower():
+            raise ValueError(f"adresse cc invalide : {item!r} (une seule adresse, sans nom)")
+        out.append(addr)
+    return out
+
+
+def history_problem(folder, to, max_age=HISTORY_MAX_AGE):
+    """Why <folder>/historique.json does not prove a fresh history check for <to>, or None.
+    It must exist, be for this recipient, and be under 24 h old ("genere_le", written by
+    check_history.py; the file's modification time for older files without it)."""
+    path = folder / "historique.json"
+    if not path.exists():
+        return f"{path} introuvable : lance d'abord python scripts/check_history.py et écris son résultat"
+    try:
+        hist = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return f"{path} n'est pas un JSON valide : relance check_history.py"
+    email = str(hist.get("email", "")).strip().lower()
+    if email != to.strip().lower():
+        return f"{path} est l'historique de {email or '(aucun email)'}, pas de {to} : relance check_history.py"
+    try:
+        generated = datetime.fromisoformat(hist["genere_le"])
+    except (KeyError, TypeError, ValueError):
+        generated = datetime.fromtimestamp(path.stat().st_mtime)
+    if datetime.now() - generated > max_age:
+        return (
+            f"{path} date du {generated.isoformat(timespec='minutes')}, plus de 24 h : "
+            "relance check_history.py avant de créer le brouillon"
+        )
+    return None
 
 
 def main():
@@ -227,15 +302,27 @@ def main():
 
     rows = read_suivi()
     row = next((r for r in rows if r.get("dossier") == dossier), None)
-    reason = refus_reason(rows, to, row.get("entreprise") if row else "")
+    reason = refus_reason(rows, to, row.get("entreprise") if row else "", dossier)
     if reason:
         sys.exit(f"Refusé : {reason}. On ne recontacte pas après un refus.")
+    try:
+        cc = cc_list(final.get("cc"))
+    except ValueError as e:
+        sys.exit(f"Refusé : {e}.")
+    for addr in cc:
+        reason = refus_reason(rows, addr, "")
+        if reason:
+            sys.exit(f"Refusé : copie (cc) {addr} : {reason}. On ne recontacte pas après un refus.")
 
     subject = final["subject"].strip()
     if subject.lower().startswith(("re:", "re :", "tr:", "fwd:", "fw:")):
         sys.exit("Refusé : une relance est un nouvel email, son objet ne doit pas commencer par Re:/Fwd:.")
     if subject.casefold() in previous_subjects(dossier_dir, folder):
         sys.exit("Refusé : cet objet a déjà été utilisé pour cette personne ; il faut un nouvel objet.")
+
+    problem = history_problem(folder, to)
+    if problem:
+        sys.exit(f"Refusé : {problem}.")
 
     if relance_n is None:
         for r in rows:
@@ -274,6 +361,8 @@ def main():
 
     msg = EmailMessage()
     msg["To"] = to
+    if cc:
+        msg["Cc"] = ", ".join(cc)
     msg["Subject"] = subject
     msg.set_content(text_body)
     msg.add_alternative(html_doc, subtype="html")
@@ -289,6 +378,7 @@ def main():
                 "message_id": draft["message"]["id"],
                 "threadId": draft["message"].get("threadId"),
                 "to": to,
+                "cc": cc,
                 "subject": subject,
                 "relance": relance_n,
                 "cv_lang": cv_lang,

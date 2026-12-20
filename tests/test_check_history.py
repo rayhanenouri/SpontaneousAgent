@@ -2,6 +2,7 @@
 between a first email, a relance, a stop (refusal) or a question to the human."""
 
 import json
+from datetime import datetime
 
 import pytest
 
@@ -65,6 +66,44 @@ def test_do_not_contact_requests_are_detected(text):
     assert found(text, NE_PLUS_CONTACTER)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Nous ne donnerons pas suite à votre demande.",
+        "Nous n'avons pas de besoin en stage cette année.",
+        "Le poste a été pourvu.",
+        "Nous ne prenons pas de stagiaire en ce moment.",
+        "Nous ne retiendrons pas votre candidature.",
+        "Nous sommes en gel des recrutements.",
+        "The position has been filled.",
+        "We are not hiring interns at the moment.",
+        "We have no internships available this year.",
+        "We will not proceed with your application.",
+        "We have decided to pursue other candidates.",
+        "We are currently in a hiring freeze.",
+        "Leider haben wir keine Praktikumsstelle frei.",
+        "Wir müssen Ihnen leider absagen.",
+        "Die Stelle ist bereits besetzt.",
+        "Wir werden Ihre Bewerbung nicht weiterverfolgen.",
+    ],
+)
+def test_common_refusal_phrasings_are_detected(text):
+    assert found(text, REFUS)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Bien reçu, je transmets votre candidature à l'équipe data.",
+        "We'd love to talk. Are you available on Thursday?",
+        "Ihre Bewerbung habe ich an das KI-Team weitergeleitet.",
+        "Pourriez-vous m'envoyer vos disponibilités pour un entretien ?",
+    ],
+)
+def test_positive_replies_match_no_refusal_phrase(text):
+    assert not found(text, REFUS)
+
+
 def test_positive_reply_is_not_a_refusal():
     assert not found("Merci, je transmets votre CV à l'équipe Applied AI.", REFUS)
     assert not found("Merci, je transmets votre CV à l'équipe Applied AI.", AUTO)
@@ -119,6 +158,35 @@ def test_out_of_office_is_neither_a_reply_nor_a_refusal(gmail):
     assert h["personne_a_repondu"] is False
 
 
+def test_refusal_inside_an_out_of_office_reply_is_flagged(gmail):
+    sent_to_alex(gmail)
+    gmail.add_message(
+        "r1",
+        "t1",
+        ALEX,
+        ME,
+        "Réponse automatique : First angle",
+        "Je suis absente jusqu'au 5 janvier. Concernant votre candidature : votre profil n'a pas été retenu.",
+    )
+    h = history(gmail)
+    assert h["reponses"][0]["auto_reponse"] is True
+    assert h["reponses"][0]["refus"] is True
+    assert h["refus"] is True
+
+
+def test_out_of_office_with_only_ambiguous_words_is_not_a_refusal(gmail):
+    sent_to_alex(gmail)
+    gmail.add_message(
+        "r1",
+        "t1",
+        ALEX,
+        ME,
+        "Réponse automatique",
+        "Je suis absent et malheureusement je n'ai pas la possibilité de consulter mes emails.",
+    )
+    assert history(gmail)["refus"] is False
+
+
 def test_do_not_contact_request(gmail):
     sent_to_alex(gmail)
     gmail.add_message("r1", "t1", ALEX, ME, "Re: First angle", "Please stop emailing me.")
@@ -146,6 +214,13 @@ def test_main_prints_json(gmail, capsys):
     run(check_history, ALEX, ",".join(DOMAINS))
     out = json.loads(capsys.readouterr().out)
     assert out["email"] == ALEX and out["domaines"] == DOMAINS and out["nb_envoyes"] == 1
+
+
+def test_history_says_when_it_was_generated(gmail):
+    """send.py refuses a historique.json more than 24 h old: it needs this timestamp."""
+    before = datetime.now().replace(microsecond=0)
+    generated = datetime.fromisoformat(history(gmail)["genere_le"])
+    assert before <= generated <= datetime.now()
 
 
 def test_main_usage(gmail):

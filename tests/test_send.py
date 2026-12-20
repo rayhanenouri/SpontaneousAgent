@@ -2,7 +2,8 @@
 whenever the email would break a rule (refusal, duplicate, early relance, bad demo URL)."""
 
 import json
-from datetime import date
+import os
+from datetime import date, datetime
 
 import pytest
 
@@ -54,6 +55,43 @@ def test_draft_content_attachment_link_and_signature(project, gmail):
     assert f'<a href="{DEMO_URL}">{DEMO_URL}</a>' in html
     assert "gmail_signature" in html and "Jane Doe" in html
     assert "threadId" not in gmail.created[0]["message"], "a new email, never a reply in a thread"
+    assert mime["Cc"] is None
+
+
+def test_cc_listed_in_final_json_goes_into_the_draft(project, gmail):
+    project.write_suivi([project.row("alex_acme", TO)])
+    folder = project.folder("alex_acme")
+    project.final(folder, cc=["lab.head@acme-robotics.com", "cto@acme-robotics.com"])
+    run(send, folder)
+    assert gmail.created_mime()["Cc"] == "lab.head@acme-robotics.com, cto@acme-robotics.com"
+    assert json.loads((folder / "draft.json").read_text())["cc"] == [
+        "lab.head@acme-robotics.com",
+        "cto@acme-robotics.com",
+    ]
+
+
+@pytest.mark.parametrize("cc", ["not an address", ["ok@acme-robotics.com", "a, b@c.com"], 42])
+def test_refuses_a_malformed_cc(project, gmail, cc):
+    project.write_suivi([project.row("alex_acme", TO)])
+    folder = project.folder("alex_acme")
+    project.final(folder, cc=cc)
+    with pytest.raises(SystemExit, match="cc"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_refuses_a_cc_with_status_refus(project, gmail):
+    project.write_suivi(
+        [
+            project.row("kim_other", "kim@other.com", statut="refus", entreprise="Other Corp"),
+            project.row("alex_acme", TO),
+        ]
+    )
+    folder = project.folder("alex_acme")
+    project.final(folder, cc=["kim@other.com"])
+    with pytest.raises(SystemExit, match=r"kim@other\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
 
 
 # --- folder state ------------------------------------------------------------------
@@ -167,6 +205,86 @@ def test_other_company_refusal_does_not_block(project, gmail):
     assert len(gmail.created) == 1
 
 
+def recruiter_md(project, dossier, text):
+    (project.folder(dossier) / "recruiter.md").write_text(text, encoding="utf-8")
+
+
+def test_refuses_same_email_domain_under_another_company_name(project, gmail):
+    """'Acme' and 'Acme Robotics' are one company when the email domain is the same."""
+    project.write_suivi(
+        [
+            project.row("sam_acme", "Sam@ACME-Robotics.com", statut="refus", entreprise="Acme"),
+            project.row("alex_acme", TO, entreprise="Acme Robotics"),
+        ]
+    )
+    folder = project.folder("alex_acme")
+    project.final(folder)
+    with pytest.raises(SystemExit, match=r"domaine acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_refuses_when_the_refused_site_domain_is_the_recipient_domain(project, gmail):
+    """The refusal came from a careers address; recruiter.md 'Site :' names the real site."""
+    project.write_suivi(
+        [
+            project.row("jobs_acme", "jobs@acme-careers.com", statut="refus", entreprise="Acme SAS"),
+            project.row("alex_acme", TO, entreprise="Acme Robotics"),
+        ]
+    )
+    recruiter_md(project, "jobs_acme", "Nom : Jobs\nSite : https://www.Acme-Robotics.com/fr/\n")
+    folder = project.folder("alex_acme")
+    project.final(folder)
+    with pytest.raises(SystemExit, match=r"domaine acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_refuses_when_the_folder_site_is_a_refused_email_domain(project, gmail):
+    """Recipient on an official recruiting address; its site is the refused company's domain."""
+    project.write_suivi(
+        [
+            project.row("sam_acme", "sam@acme-robotics.com", statut="refus", entreprise="Acme"),
+            project.row("rh_acme", "rh@acme-jobs.com", entreprise="Acme Robotics SAS"),
+        ]
+    )
+    recruiter_md(project, "rh_acme", "Site : acme-robotics.com\n")
+    folder = project.folder("rh_acme")
+    project.final(folder, to="rh@acme-jobs.com")
+    with pytest.raises(SystemExit, match=r"domaine acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_shared_group_domain_does_not_block_another_site(project, gmail):
+    """Group domains (Domaines line) are not used: another site of the group stays eligible."""
+    project.write_suivi(
+        [
+            project.row("sam_aero", "sam@acme-aero.com", statut="refus", entreprise="Acme Aero"),
+            project.row("alex_acme", TO, entreprise="Acme Robotics"),
+        ]
+    )
+    recruiter_md(project, "sam_aero", "Site : acme-aero.com\nDomaines : acme-aero.com,acme-group.com\n")
+    recruiter_md(project, "alex_acme", "Site : acme-robotics.com\nDomaines : acme-robotics.com,acme-group.com\n")
+    folder = project.folder("alex_acme")
+    project.final(folder)
+    run(send, folder)
+    assert len(gmail.created) == 1
+
+
+def test_webmail_refusal_does_not_block_other_webmail_addresses(project, gmail):
+    project.write_suivi(
+        [
+            project.row("kim_other", "kim@gmail.com", statut="refus", entreprise="Other Corp"),
+            project.row("alex_acme", "alex@gmail.com"),
+        ]
+    )
+    folder = project.folder("alex_acme")
+    project.final(folder, to="alex@gmail.com")
+    run(send, folder)
+    assert len(gmail.created) == 1
+
+
 # --- duplicates and subjects -----------------------------------------------------
 
 
@@ -192,11 +310,70 @@ def test_refuses_reply_or_forward_subjects(project, gmail, subject):
 def test_refuses_subject_already_used_for_this_person(project, gmail):
     project.write_suivi([project.row("alex_acme", TO)])
     folder = project.folder("alex_acme")
-    project.write_json(
-        folder, "historique.json", {"envoyes": [{"objet": "Agent Evaluation For Your Studio Deployments"}]}
-    )
+    project.history(folder, envoyes=[{"objet": "Agent Evaluation For Your Studio Deployments"}])
     project.final(folder)
     with pytest.raises(SystemExit, match="déjà été utilisé"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+# --- fresh history check (historique.json) -------------------------------------------
+
+
+def history_case(project, relance):
+    """A folder that passes every other check: first email, or relance 1 whose delay is reached."""
+    if relance:
+        project.write_suivi([project.row("alex_acme", TO, statut="envoye", date_=days_ago(60))])
+    else:
+        project.write_suivi([project.row("alex_acme", TO)])
+    return project.folder("alex_acme", relance=1 if relance else None)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_refuses_without_historique_json(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.final(folder, history=False, subject="Fresh angle")
+    with pytest.raises(SystemExit, match=r"historique\.json introuvable"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_refuses_historique_json_older_than_24_hours(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.history(folder, age_hours=25)
+    project.final(folder, subject="Fresh angle")
+    with pytest.raises(SystemExit, match="plus de 24 h"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_refuses_historique_json_of_another_email(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.history(folder, to="someone.else@acme-robotics.com")
+    project.final(folder, subject="Fresh angle")
+    with pytest.raises(SystemExit, match=r"someone\.else@acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_accepts_historique_json_of_23_hours(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.history(folder, to=TO.upper(), age_hours=23)  # case does not matter
+    project.final(folder, subject="Fresh angle")
+    run(send, folder)
+    assert len(gmail.created) == 1
+
+
+def test_old_historique_json_without_timestamp_uses_the_file_time(project, gmail):
+    folder = history_case(project, relance=False)
+    project.write_json(folder, "historique.json", {"email": TO, "envoyes": []})
+    old = datetime.now().timestamp() - 25 * 3600
+    os.utime(folder / "historique.json", (old, old))
+    project.final(folder, subject="Fresh angle")
+    with pytest.raises(SystemExit, match="plus de 24 h"):
         run(send, folder)
     assert_nothing_created(gmail)
 

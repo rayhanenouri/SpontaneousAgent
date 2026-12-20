@@ -49,7 +49,7 @@ reads and writes files in that folder, so each application can be audited after 
 | `historique.json` | `check_history.py` | Emails already sent, replies, refusal / do-not-contact flags |
 | `brouillon.md` | `redacteur` | 5 subject lines + recommended one, the email, a LinkedIn note |
 | `meta.md` | `redacteur` | CV language, email source, research sources, demo choice, visa, length: each with its reason |
-| `final.json` | `/candidature` after `BROUILLON` | `{to, subject, body, cv_lang, demo_url}`: the validated email |
+| `final.json` | `/candidature` after `BROUILLON` | `{to, subject, body, cv_lang, demo_url}` and an optional `cc` list: the validated email |
 | `draft.json` | `send.py` | Gmail draft id, recipient, subject |
 | `sent.json` | `send_draft.py` | Gmail message and thread ids (read by `fetch_replies.py`) |
 | `relance_<N>/` | `/relance` | Same files for follow-up N, a new email with its own subject |
@@ -83,7 +83,7 @@ stateDiagram-v2
 | Relance = new email, new subject | ✓ | | `Re:`/`Fwd:` and reused-subject checks; no `threadId` |
 | Only real demo links | ✓ | | `known_demo_urls()` + exactly-once check |
 | Send what the human saw | | | `drafts.send` by id, recipient re-checked |
-| No bulk Apollo actions or spending | ✓ | `deny` list (23 tools) | |
+| No bulk Apollo actions or spending | ✓ | `deny` list (63 tools, checked by `tests/test_settings.py`) | |
 
 ## Gmail scopes
 

@@ -68,8 +68,12 @@ Safety does not rely on the model behaving well. It is enforced in four independ
 1. **Claude Code permission rules** ([`.claude/settings.json`](.claude/settings.json))
    - `allow`: read-only operations only (history check, reply fetch, free Apollo search).
    - `ask`: `send.py`, `send_draft.py` and the paid `apollo_people_match`: the human approves each call.
-   - `deny`: 23 Apollo tools that could create contacts, run sequences, send emails, buy mailboxes or
-     spend credits in bulk. The agent cannot call them, whatever the prompt says.
+   - `deny`: every Apollo tool that creates, updates, deletes, merges, sends, spends credits (enrich,
+     validate) or starts an agent or sequence: 40 tools offered by the Apollo MCP server on 2026-12-20,
+     plus 23 older names kept in case they return. The agent cannot call them, whatever the prompt says.
+     Any other Apollo tool is not allowed either, so Claude Code asks before each call.
+     [`tests/test_settings.py`](tests/test_settings.py) checks the list against a snapshot of the tool
+     names: when Apollo adds tools, add them to that snapshot and the test says which must be denied.
 2. **Two explicit keywords, per folder.** `BROUILLON` turns a reviewed text into a Gmail draft;
    `ACCEPTED` sends that draft. Approval for one folder never carries over to another.
 3. **Locks in the code.** The scripts refuse, with a clear message, and the agent is told never to work around a refusal:
@@ -77,8 +81,10 @@ Safety does not rely on the model behaving well. It is enforced in four independ
    - a second "first email" to someone already drafted / contacted (that must be a relance);
    - a relance before its delay (14 days after the first email, then 21, then 30), with the wrong
      number, to another recipient, or with a subject already used or starting with `Re:` / `Fwd:`;
+   - a draft without a fresh history check: `historique.json` missing, for another address, or over 24 hours old;
    - a demo link that is not in a table row of `memory/demos.md`, or that does not appear exactly once;
-   - a Gmail draft whose recipient was changed, or that cannot be identified unambiguously;
+   - a Gmail draft whose To line is not exactly the one recipient, with a Cc/Bcc not listed in `final.json`
+     (`cc`), or that cannot be identified unambiguously;
    - a folder already drafted or already sent.
 4. **Gmail drafts as the final review surface.** The human sees the real email (attachment, signature,
    links) in their own client and may edit it; `send_draft.py` sends it exactly as it is.
@@ -164,8 +170,9 @@ docs/               architecture and design decisions
 
 - **Refusal detection is keyword-based** (French, English, German). It flags; it does not judge. The
   skills require the agent to read every reply before deciding, and a missed phrasing is possible.
-- **"Same company" means the same `entreprise` value** in `data/suivi.csv`. Two sites of one group must be
-  named distinctly, and the domain list per recruiter is maintained by the agent.
+- **"Same company" means the same `entreprise` value or a shared site domain**: the recruiter's email domain
+  or the `Site :` line of `recruiter.md` (webmails excluded). Group domains (`Domaines :`) are not used, so
+  one site's refusal does not block the group's other sites; the agent maintains those lines.
 - **Gmail is the only source of truth for history.** Emails sent from another mailbox are invisible.
 - **The LLM parts are not unit-tested.** Tests cover the deterministic locks; draft quality is judged by
   the human review loop and by `/resultats`.

@@ -13,8 +13,9 @@ recipient and subject (exactly one match required).
 (relance N: a new separate email to a person already contacted).
 
 Refuses if <folder>/sent.json exists, if the recipient or the company (same
-"entreprise", same site) has the status "refus", if the draft's recipient does
-not match, and:
+"entreprise", same site) has the status "refus", if the draft's To line is not
+exactly the one recipient, if it has a Cc or Bcc not listed in the "cc" of
+<folder>/final.json, and:
 - first email: if the recipient already has the status "envoye" or "relance";
 - relance N: if the row is not "envoye"/"relance" or nb_relances != N-1.
 
@@ -29,6 +30,7 @@ and updates data/suivi.csv with today's date:
 import json
 import sys
 from datetime import date, datetime
+from email.utils import getaddresses
 from pathlib import Path
 
 from googleapiclient.errors import HttpError
@@ -51,8 +53,33 @@ def header(message, name):
     return ""
 
 
-def same_address(header_value, address):
-    return address.lower() in header_value.lower()
+def addresses(header_value):
+    """Email addresses of a To/Cc/Bcc header, lower case: '"A" <A@x.com>, b@y.com' -> ['a@x.com', 'b@y.com']."""
+    return [addr.strip().lower() for _, addr in getaddresses([header_value or ""]) if addr.strip()]
+
+
+def only_recipient(message, to):
+    """True if the To line is exactly one address, equal to <to>."""
+    return addresses(header(message, "To")) == [to.strip().lower()]
+
+
+def planned_cc(folder):
+    """Cc addresses validated with the email: the "cc" list of <folder>/final.json."""
+    final = folder / "final.json"
+    if not final.exists():
+        return set()
+    cc = json.loads(final.read_text(encoding="utf-8")).get("cc") or []
+    return {a for item in ([cc] if isinstance(cc, str) else cc) for a in addresses(str(item))}
+
+
+def recipient_problem(message, to, allowed_cc):
+    """Why the draft's recipients are not exactly the validated ones, or None."""
+    if not only_recipient(message, to):
+        return f"le destinataire du brouillon ({header(message, 'To')}) n'est pas exactement {to}, seul"
+    extra = [a for a in addresses(header(message, "Cc")) + addresses(header(message, "Bcc")) if a not in allowed_cc]
+    if extra:
+        return f"copie (Cc/Bcc) non prévue dans final.json « cc » : {', '.join(extra)}"
+    return None
 
 
 def find_draft(service, info):
@@ -69,10 +96,7 @@ def find_draft(service, info):
         for d in resp.get("drafts", []):
             full = service.users().drafts().get(userId="me", id=d["id"], format="full").execute()
             msg = full["message"]
-            if (
-                same_address(header(msg, "To"), info["to"])
-                and header(msg, "Subject").strip() == info["subject"].strip()
-            ):
+            if only_recipient(msg, info["to"]) and header(msg, "Subject").strip() == info["subject"].strip():
                 matches.append(full)
         page = resp.get("nextPageToken")
         if not page:
@@ -102,7 +126,7 @@ def main():
 
     rows = read_suivi()
     row = next((r for r in rows if r.get("dossier") == dossier), None)
-    reason = refus_reason(rows, to, row.get("entreprise") if row else "")
+    reason = refus_reason(rows, to, row.get("entreprise") if row else "", dossier)
     if reason:
         sys.exit(f"Refusé : {reason}. On ne recontacte pas après un refus.")
     if relance_n is None:
@@ -119,8 +143,9 @@ def main():
     draft = find_draft(service, info)
     msg = draft["message"]
 
-    if not same_address(header(msg, "To"), to):
-        sys.exit(f"Refusé : le destinataire du brouillon ({header(msg, 'To')}) n'est pas {to}.")
+    problem = recipient_problem(msg, to, planned_cc(folder))
+    if problem:
+        sys.exit(f"Refusé : {problem}.")
 
     sent = service.users().drafts().send(userId="me", body={"id": draft["id"]}).execute()
 
