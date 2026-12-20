@@ -1,7 +1,7 @@
 # SpontaneousAgent
 
 **An AI system that helps me find the recruiters who are actually looking for my profile, and write to
-each of them about their real needs. I approve every email before it leaves.**
+each of them about their real needs. I correct, modify and tailor every email before I approve it.**
 
 [![CI](https://github.com/rayhanenouri/SpontaneousAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/rayhanenouri/SpontaneousAgent/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
@@ -10,9 +10,9 @@ each of them about their real needs. I approve every email before it leaves.**
 ## Why I built this
 
 I'm a final-year engineering student looking for my end-of-studies internship in AI, abroad. I started the
-usual way: spontaneous applications by hand, 20 to 30 a day. Most of them went to people who were never
-going to hire someone like me. They didn't recruit interns, their company didn't do AI, or they had already
-said no.
+usual way: spontaneous applications by hand, 10 to 15 a day. Most of them went to people who were never
+going to hire someone like me. They didn't recruit interns, or they couldn't take on interns
+at the time.
 
 The problem wasn't writing more emails. It was writing to the right people, about the right thing.
 So I built a system that does what I was doing badly by hand:
@@ -22,8 +22,8 @@ So I built a system that does what I was doing badly by hand:
   out, so I don't spend time on people who were never looking for me.
 - **Understand what each company needs.** Before writing, the agent reads about the company's recent
   projects and open positions, and matches one of them to something I have actually done.
-- **Never contact the wrong person.** Not someone who already refused, not the same person twice, and no
-  follow-up sent too early.
+- **Match my profile to that need.** Find what in my profile can serve the company's need, work out how I
+  would work on it, and start brainstorming.
 
 ## "So your applications are written by AI?"
 
