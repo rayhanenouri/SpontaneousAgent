@@ -2,6 +2,7 @@
 between a first email, a relance, a stop (refusal) or a question to the human."""
 
 import json
+from datetime import datetime
 
 import pytest
 
@@ -213,6 +214,13 @@ def test_main_prints_json(gmail, capsys):
     run(check_history, ALEX, ",".join(DOMAINS))
     out = json.loads(capsys.readouterr().out)
     assert out["email"] == ALEX and out["domaines"] == DOMAINS and out["nb_envoyes"] == 1
+
+
+def test_history_says_when_it_was_generated(gmail):
+    """send.py refuses a historique.json more than 24 h old: it needs this timestamp."""
+    before = datetime.now().replace(microsecond=0)
+    generated = datetime.fromisoformat(history(gmail)["genere_le"])
+    assert before <= generated <= datetime.now()
 
 
 def test_main_usage(gmail):

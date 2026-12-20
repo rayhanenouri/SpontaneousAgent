@@ -77,6 +77,7 @@ Safety does not rely on the model behaving well. It is enforced in four independ
    - a second "first email" to someone already drafted / contacted (that must be a relance);
    - a relance before its delay (14 days after the first email, then 21, then 30), with the wrong
      number, to another recipient, or with a subject already used or starting with `Re:` / `Fwd:`;
+   - a draft without a fresh history check: `historique.json` missing, for another address, or over 24 hours old;
    - a demo link that is not in a table row of `memory/demos.md`, or that does not appear exactly once;
    - a Gmail draft whose recipient was changed, or that cannot be identified unambiguously;
    - a folder already drafted or already sent.

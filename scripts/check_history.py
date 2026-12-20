@@ -255,6 +255,7 @@ def build_history(service, email, domains, me=SENDER_EMAIL):
     personne_a_repondu = any(r["de_la_personne"] and not r["auto_reponse"] for r in reponses)
     return {
         "email": email,
+        "genere_le": datetime.now().isoformat(timespec="seconds"),  # send.py refuses it after 24 h
         "domaines": domains,
         "nb_envoyes": len(envoyes),
         "dernier_envoi": envoyes[-1]["date"] if envoyes else None,

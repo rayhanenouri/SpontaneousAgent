@@ -2,7 +2,8 @@
 whenever the email would break a rule (refusal, duplicate, early relance, bad demo URL)."""
 
 import json
-from datetime import date
+import os
+from datetime import date, datetime
 
 import pytest
 
@@ -272,11 +273,70 @@ def test_refuses_reply_or_forward_subjects(project, gmail, subject):
 def test_refuses_subject_already_used_for_this_person(project, gmail):
     project.write_suivi([project.row("alex_acme", TO)])
     folder = project.folder("alex_acme")
-    project.write_json(
-        folder, "historique.json", {"envoyes": [{"objet": "Agent Evaluation For Your Studio Deployments"}]}
-    )
+    project.history(folder, envoyes=[{"objet": "Agent Evaluation For Your Studio Deployments"}])
     project.final(folder)
     with pytest.raises(SystemExit, match="déjà été utilisé"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+# --- fresh history check (historique.json) -------------------------------------------
+
+
+def history_case(project, relance):
+    """A folder that passes every other check: first email, or relance 1 whose delay is reached."""
+    if relance:
+        project.write_suivi([project.row("alex_acme", TO, statut="envoye", date_=days_ago(60))])
+    else:
+        project.write_suivi([project.row("alex_acme", TO)])
+    return project.folder("alex_acme", relance=1 if relance else None)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_refuses_without_historique_json(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.final(folder, history=False, subject="Fresh angle")
+    with pytest.raises(SystemExit, match=r"historique\.json introuvable"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_refuses_historique_json_older_than_24_hours(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.history(folder, age_hours=25)
+    project.final(folder, subject="Fresh angle")
+    with pytest.raises(SystemExit, match="plus de 24 h"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_refuses_historique_json_of_another_email(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.history(folder, to="someone.else@acme-robotics.com")
+    project.final(folder, subject="Fresh angle")
+    with pytest.raises(SystemExit, match=r"someone\.else@acme-robotics\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+@pytest.mark.parametrize("relance", [False, True])
+def test_accepts_historique_json_of_23_hours(project, gmail, relance):
+    folder = history_case(project, relance)
+    project.history(folder, to=TO.upper(), age_hours=23)  # case does not matter
+    project.final(folder, subject="Fresh angle")
+    run(send, folder)
+    assert len(gmail.created) == 1
+
+
+def test_old_historique_json_without_timestamp_uses_the_file_time(project, gmail):
+    folder = history_case(project, relance=False)
+    project.write_json(folder, "historique.json", {"email": TO, "envoyes": []})
+    old = datetime.now().timestamp() - 25 * 3600
+    os.utime(folder / "historique.json", (old, old))
+    project.final(folder, subject="Fresh angle")
+    with pytest.raises(SystemExit, match="plus de 24 h"):
         run(send, folder)
     assert_nothing_created(gmail)
 

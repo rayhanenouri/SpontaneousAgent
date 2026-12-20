@@ -9,7 +9,7 @@ import csv
 import json
 import os
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -98,7 +98,16 @@ class Project:
     def write_json(self, folder, name, data):
         (folder / name).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
-    def final(self, folder, **overrides):
+    def history(self, folder, to="alex.martin@acme-robotics.com", age_hours=0, **extra):
+        """historique.json as check_history.py writes it, generated age_hours ago."""
+        when = (datetime.now() - timedelta(hours=age_hours)).isoformat(timespec="seconds")
+        data = {"email": to, "genere_le": when, "envoyes": [], "reponses": [], **extra}
+        self.write_json(folder, "historique.json", data)
+        return data
+
+    def final(self, folder, history=True, **overrides):
+        """final.json; also a fresh historique.json for its recipient unless history=False
+        or the test already wrote one."""
         data = {
             "to": "alex.martin@acme-robotics.com",
             "subject": "Agent evaluation for your Studio deployments",
@@ -108,6 +117,8 @@ class Project:
         }
         data.update(overrides)
         self.write_json(folder, "final.json", data)
+        if history and not (folder / "historique.json").exists():
+            self.history(folder, to=data["to"])
         return data
 
 

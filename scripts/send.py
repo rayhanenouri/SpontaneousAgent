@@ -24,9 +24,11 @@ Two kinds of folder:
   reached (14 days after the first email, then 21, then 30 between relances).
   The status is not changed here (send_draft.py updates it after sending).
 
-Always refuses: a recipient or a company (same "entreprise" value, i.e. same
-site) with the status "refus"; a subject already used for this person, or
-starting with "Re:"; an existing <folder>/draft.json or <folder>/sent.json.
+Always refuses: a recipient or a company (same "entreprise" value, or same
+site domain) with the status "refus"; a subject already used for this person, or
+starting with "Re:"; an existing <folder>/draft.json or <folder>/sent.json; a
+<folder>/historique.json that is missing, for another email, or over 24 h old
+(the history must be checked with check_history.py just before drafting).
 
 Writes <folder>/draft.json.
 """
@@ -39,7 +41,7 @@ import os
 import re
 import sys
 import tempfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -63,6 +65,7 @@ BLOCKING_STATUSES = ("brouillon_gmail", "envoye", "relance")
 ACTIVE_STATUSES = ("envoye", "relance")
 RELANCE_DIR = re.compile(r"^relance_(\d+)$")
 DEMOS = ROOT / "memory" / "demos.md"
+HISTORY_MAX_AGE = timedelta(hours=24)
 
 
 def known_demo_urls():
@@ -219,6 +222,32 @@ def previous_subjects(dossier_dir, folder):
     return {s.strip().casefold() for s in subjects if s.strip()}
 
 
+def history_problem(folder, to, max_age=HISTORY_MAX_AGE):
+    """Why <folder>/historique.json does not prove a fresh history check for <to>, or None.
+    It must exist, be for this recipient, and be under 24 h old ("genere_le", written by
+    check_history.py; the file's modification time for older files without it)."""
+    path = folder / "historique.json"
+    if not path.exists():
+        return f"{path} introuvable : lance d'abord python scripts/check_history.py et écris son résultat"
+    try:
+        hist = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return f"{path} n'est pas un JSON valide : relance check_history.py"
+    email = str(hist.get("email", "")).strip().lower()
+    if email != to.strip().lower():
+        return f"{path} est l'historique de {email or '(aucun email)'}, pas de {to} : relance check_history.py"
+    try:
+        generated = datetime.fromisoformat(hist["genere_le"])
+    except (KeyError, TypeError, ValueError):
+        generated = datetime.fromtimestamp(path.stat().st_mtime)
+    if datetime.now() - generated > max_age:
+        return (
+            f"{path} date du {generated.isoformat(timespec='minutes')}, plus de 24 h : "
+            "relance check_history.py avant de créer le brouillon"
+        )
+    return None
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("Usage : python scripts/send.py <dossier>")
@@ -264,6 +293,10 @@ def main():
         sys.exit("Refusé : une relance est un nouvel email, son objet ne doit pas commencer par Re:/Fwd:.")
     if subject.casefold() in previous_subjects(dossier_dir, folder):
         sys.exit("Refusé : cet objet a déjà été utilisé pour cette personne ; il faut un nouvel objet.")
+
+    problem = history_problem(folder, to)
+    if problem:
+        sys.exit(f"Refusé : {problem}.")
 
     if relance_n is None:
         for r in rows:
