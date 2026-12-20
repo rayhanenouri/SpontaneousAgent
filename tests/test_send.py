@@ -55,6 +55,43 @@ def test_draft_content_attachment_link_and_signature(project, gmail):
     assert f'<a href="{DEMO_URL}">{DEMO_URL}</a>' in html
     assert "gmail_signature" in html and "Jane Doe" in html
     assert "threadId" not in gmail.created[0]["message"], "a new email, never a reply in a thread"
+    assert mime["Cc"] is None
+
+
+def test_cc_listed_in_final_json_goes_into_the_draft(project, gmail):
+    project.write_suivi([project.row("alex_acme", TO)])
+    folder = project.folder("alex_acme")
+    project.final(folder, cc=["lab.head@acme-robotics.com", "cto@acme-robotics.com"])
+    run(send, folder)
+    assert gmail.created_mime()["Cc"] == "lab.head@acme-robotics.com, cto@acme-robotics.com"
+    assert json.loads((folder / "draft.json").read_text())["cc"] == [
+        "lab.head@acme-robotics.com",
+        "cto@acme-robotics.com",
+    ]
+
+
+@pytest.mark.parametrize("cc", ["not an address", ["ok@acme-robotics.com", "a, b@c.com"], 42])
+def test_refuses_a_malformed_cc(project, gmail, cc):
+    project.write_suivi([project.row("alex_acme", TO)])
+    folder = project.folder("alex_acme")
+    project.final(folder, cc=cc)
+    with pytest.raises(SystemExit, match="cc"):
+        run(send, folder)
+    assert_nothing_created(gmail)
+
+
+def test_refuses_a_cc_with_status_refus(project, gmail):
+    project.write_suivi(
+        [
+            project.row("kim_other", "kim@other.com", statut="refus", entreprise="Other Corp"),
+            project.row("alex_acme", TO),
+        ]
+    )
+    folder = project.folder("alex_acme")
+    project.final(folder, cc=["kim@other.com"])
+    with pytest.raises(SystemExit, match=r"kim@other\.com"):
+        run(send, folder)
+    assert_nothing_created(gmail)
 
 
 # --- folder state ------------------------------------------------------------------

@@ -75,8 +75,11 @@ class FakeGmail:
         self.inbox[msg["id"]] = msg
         return msg
 
-    def add_draft(self, draft_id: str, to: str, subject: str) -> None:
+    def add_draft(self, draft_id: str, to: str, subject: str, cc: str = "", bcc: str = "") -> None:
         msg = make_message(f"m-{draft_id}", f"t-{draft_id}", "me@example.com", to, subject, "body")
+        for name, value in (("Cc", cc), ("Bcc", bcc)):
+            if value:
+                msg["payload"]["headers"].append({"name": name, "value": value})
         self.saved_drafts[draft_id] = {"id": draft_id, "message": msg}
 
     # --- API surface --------------------------------------------------------

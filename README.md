@@ -83,7 +83,8 @@ Safety does not rely on the model behaving well. It is enforced in four independ
      number, to another recipient, or with a subject already used or starting with `Re:` / `Fwd:`;
    - a draft without a fresh history check: `historique.json` missing, for another address, or over 24 hours old;
    - a demo link that is not in a table row of `memory/demos.md`, or that does not appear exactly once;
-   - a Gmail draft whose recipient was changed, or that cannot be identified unambiguously;
+   - a Gmail draft whose To line is not exactly the one recipient, with a Cc/Bcc not listed in `final.json`
+     (`cc`), or that cannot be identified unambiguously;
    - a folder already drafted or already sent.
 4. **Gmail drafts as the final review surface.** The human sees the real email (attachment, signature,
    links) in their own client and may edit it; `send_draft.py` sends it exactly as it is.

@@ -178,3 +178,81 @@ def test_refuses_ambiguous_or_missing_draft(project, gmail, copies):
     with pytest.raises(SystemExit, match=f"{copies} brouillon"):
         run(send_draft, folder)
     assert_not_sent(gmail, folder)
+
+
+# --- exact recipients (To, Cc, Bcc) --------------------------------------------------
+
+
+def draft_with(project, gmail, to=TO, cc="", bcc="", final_cc=None):
+    """A drafted folder whose Gmail draft has these headers; final.json lists final_cc."""
+    project.write_suivi([project.row("alex_acme", TO, statut="brouillon_gmail")])
+    folder = project.folder("alex_acme")
+    project.write_json(folder, "draft.json", {"draft_id": "draft-1", "to": TO, "subject": SUBJECT})
+    final = {"to": TO, "subject": SUBJECT}
+    if final_cc is not None:
+        final["cc"] = final_cc
+    project.write_json(folder, "final.json", final)
+    gmail.add_draft("draft-1", to, SUBJECT, cc=cc, bcc=bcc)
+    return folder
+
+
+@pytest.mark.parametrize(
+    "to",
+    [
+        "xalex.martin@acme-robotics.com",  # contains the address, is another person
+        "alex.martin@acme-robotics.com.evil.example",
+        f"{TO}, someone.else@example.com",  # a second recipient
+        f"someone.else@example.com, {TO}",
+    ],
+)
+def test_refuses_a_to_line_that_is_not_exactly_the_recipient(project, gmail, to):
+    folder = draft_with(project, gmail, to=to)
+    with pytest.raises(SystemExit, match="destinataire du brouillon"):
+        run(send_draft, folder)
+    assert_not_sent(gmail, folder)
+
+
+def test_accepts_display_name_and_case_in_the_to_line(project, gmail):
+    folder = draft_with(project, gmail, to='"Alex Martin" <ALEX.Martin@Acme-Robotics.com>')
+    run(send_draft, folder)
+    assert len(gmail.sent) == 1
+
+
+@pytest.mark.parametrize("header", ["cc", "bcc"])
+def test_refuses_a_cc_or_bcc_added_in_gmail(project, gmail, header):
+    folder = draft_with(project, gmail, **{header: "boss@acme-robotics.com"})
+    with pytest.raises(SystemExit, match=r"boss@acme-robotics\.com"):
+        run(send_draft, folder)
+    assert_not_sent(gmail, folder)
+
+
+@pytest.mark.parametrize("header", ["cc", "bcc"])
+def test_accepts_a_cc_or_bcc_listed_in_final_json(project, gmail, header):
+    folder = draft_with(
+        project, gmail, **{header: "Lab Head <Lab.Head@acme-robotics.com>"}, final_cc=["lab.head@acme-robotics.com"]
+    )
+    run(send_draft, folder)
+    assert len(gmail.sent) == 1
+
+
+def test_refuses_a_cc_beyond_those_listed_in_final_json(project, gmail):
+    folder = draft_with(
+        project,
+        gmail,
+        cc="lab.head@acme-robotics.com, boss@acme-robotics.com",
+        final_cc=["lab.head@acme-robotics.com"],
+    )
+    with pytest.raises(SystemExit, match=r"boss@acme-robotics\.com"):
+        run(send_draft, folder)
+    assert_not_sent(gmail, folder)
+
+
+def test_fallback_search_ignores_a_look_alike_recipient(project, gmail):
+    """draft.json's id is gone; a draft to a look-alike address must not make it ambiguous."""
+    project.write_suivi([project.row("alex_acme", TO, statut="brouillon_gmail")])
+    folder = project.folder("alex_acme")
+    project.write_json(folder, "draft.json", {"draft_id": "gone", "to": TO, "subject": SUBJECT})
+    gmail.add_draft("look-alike", "xalex.martin@acme-robotics.com", SUBJECT)
+    gmail.add_draft("real", TO, SUBJECT)
+    run(send_draft, folder)
+    assert gmail.sent == [{"id": "real"}]

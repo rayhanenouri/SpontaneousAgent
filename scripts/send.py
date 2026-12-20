@@ -5,7 +5,8 @@ automatically), and after ACCEPTED it is sent as is by scripts/send_draft.py.
 
 Usage: python scripts/send.py <folder>
 
-Reads <folder>/final.json {"to", "subject", "body", "cv_lang", "demo_url"} and
+Reads <folder>/final.json {"to", "subject", "body", "cv_lang", "demo_url"}, with an
+optional "cc" list (the only copies send_draft.py will accept), and
 creates an HTML Gmail draft with CV/<cv_lang>/<CV_FILENAME> attached (CV_FILENAME
 from .env) and
 the default Gmail signature of the account appended at the end.
@@ -43,6 +44,7 @@ import sys
 import tempfile
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
+from email.utils import getaddresses
 from pathlib import Path
 
 from google.auth.transport.requests import Request
@@ -222,6 +224,22 @@ def previous_subjects(dossier_dir, folder):
     return {s.strip().casefold() for s in subjects if s.strip()}
 
 
+def cc_list(value):
+    """The optional "cc" of final.json: a list of single email addresses (ValueError otherwise)."""
+    if value in (None, "", []):
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError("« cc » doit être une liste d'adresses email")
+    out = []
+    for item in value:
+        parsed = getaddresses([item])
+        addr = parsed[0][1].strip() if len(parsed) == 1 else ""
+        if not re.fullmatch(r"[^@\s,]+@[^@\s,]+\.[^@\s,]+", addr) or addr.lower() != item.strip().lower():
+            raise ValueError(f"adresse cc invalide : {item!r} (une seule adresse, sans nom)")
+        out.append(addr)
+    return out
+
+
 def history_problem(folder, to, max_age=HISTORY_MAX_AGE):
     """Why <folder>/historique.json does not prove a fresh history check for <to>, or None.
     It must exist, be for this recipient, and be under 24 h old ("genere_le", written by
@@ -287,6 +305,14 @@ def main():
     reason = refus_reason(rows, to, row.get("entreprise") if row else "", dossier)
     if reason:
         sys.exit(f"Refusé : {reason}. On ne recontacte pas après un refus.")
+    try:
+        cc = cc_list(final.get("cc"))
+    except ValueError as e:
+        sys.exit(f"Refusé : {e}.")
+    for addr in cc:
+        reason = refus_reason(rows, addr, "")
+        if reason:
+            sys.exit(f"Refusé : copie (cc) {addr} : {reason}. On ne recontacte pas après un refus.")
 
     subject = final["subject"].strip()
     if subject.lower().startswith(("re:", "re :", "tr:", "fwd:", "fw:")):
@@ -335,6 +361,8 @@ def main():
 
     msg = EmailMessage()
     msg["To"] = to
+    if cc:
+        msg["Cc"] = ", ".join(cc)
     msg["Subject"] = subject
     msg.set_content(text_body)
     msg.add_alternative(html_doc, subtype="html")
@@ -350,6 +378,7 @@ def main():
                 "message_id": draft["message"]["id"],
                 "threadId": draft["message"].get("threadId"),
                 "to": to,
+                "cc": cc,
                 "subject": subject,
                 "relance": relance_n,
                 "cv_lang": cv_lang,
